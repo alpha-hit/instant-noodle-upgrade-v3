@@ -15,6 +15,7 @@ standard library only, deterministic.
 
 import os
 import sys
+from pathlib import Path
 
 # The three movements of the upgrade: the measurement change, what
 # happens in the pot, and the payoff in the bowl.
@@ -55,13 +56,18 @@ def problems(line):
     return found
 
 
-def destination():
+def output_file():
     """Where entry.txt goes: $MAKEFUN_OUTPUT_DIR, else beside main.py."""
-    folder = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.path.dirname(
-        os.path.abspath(__file__)
-    )
-    os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, "entry.txt")
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    base = Path(folder) if folder else Path(__file__).resolve().parent
+    base.mkdir(parents=True, exist_ok=True)
+    return base / "entry.txt"
+
+
+def persist(line, path):
+    """Write the line, read it back, and report whether it survived."""
+    path.write_text(line + "\n", encoding="utf-8", newline="\n")
+    return path.read_text(encoding="utf-8") == line + "\n"
 
 
 def main():
@@ -70,13 +76,10 @@ def main():
         for fault in faults:
             print(f"entry rejected: {fault}", file=sys.stderr)
         return 1
-    path = destination()
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ENTRY + "\n")
-    with open(path, "r", encoding="utf-8") as handle:
-        if handle.read() != ENTRY + "\n":
-            print("read-back mismatch", file=sys.stderr)
-            return 1
+    path = output_file()
+    if not persist(ENTRY, path):
+        print("read-back mismatch", file=sys.stderr)
+        return 1
     print(ENTRY)
     print(
         f"({len(ENTRY.split())} words, {len(ENTRY)} chars)",
